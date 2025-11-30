@@ -1,15 +1,50 @@
-import { useState } from 'react';
-import { useAccount } from 'wagmi';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAccount, useWriteContract, useWaitForTransactionReceipt, useReadContract, useChainId } from 'wagmi';
+import { parseUnits, type Address } from 'viem';
+import toast from 'react-hot-toast';
 import { Navbar, Footer } from '@/components/organisms';
 import { WalletConnectButton, RegistrationModal } from '@/components/molecules';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@/components/atoms';
 import { Icon } from '@/components/atoms/Icon';
 import { ArrowRightCircle, Coins, RefreshCcw } from 'lucide-react';
 import { usePlayer } from '@/hooks/usePlayer';
+import { chessFlipAbi } from '@/abi/chessFlip';
+import { CUSD_ADDRESSES } from '@/config/celo';
+
+// ERC20 ABI for approve function
+const erc20Abi = [
+  {
+    name: 'approve',
+    type: 'function',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ type: 'bool' }],
+  },
+  {
+    name: 'allowance',
+    type: 'function',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ type: 'uint256' }],
+  },
+] as const;
 
 export const LobbyPage = () => {
   const [showRegistrationModal, setShowRegistrationModal] = useState(false);
-  const { isConnected } = useAccount();
+  const [isStartingGame, setIsStartingGame] = useState(false);
+  const [lastCompletedGameId, setLastCompletedGameId] = useState<string | null>(null);
+  const { isConnected, address } = useAccount();
+  const chainId = useChainId();
+  
+  const contractAddress = import.meta.env.VITE_CHESSFLIP_CONTRACT_ADDRESS as Address | undefined;
+  const cUsdAddress = CUSD_ADDRESSES[chainId as keyof typeof CUSD_ADDRESSES] as Address | undefined;
 
   const {
     player,
@@ -21,6 +56,188 @@ export const LobbyPage = () => {
     winRate,
     refetch,
   } = usePlayer();
+
+  // Get last completed game ID from localStorage - refresh on player data update
+  useEffect(() => {
+    const gameId = localStorage.getItem('lastCompletedGameId');
+    
+    // If we have unclaimed points but no gameId, assume it's game 1 (legacy games)
+    if (!gameId && hasUnclaimedPoints && player?.totalGames) {
+      console.log('Setting legacy gameId to 1 for unclaimed points');
+      setLastCompletedGameId('1');
+    } else {
+      setLastCompletedGameId(gameId);
+    }
+  }, [player, hasUnclaimedPoints]); // Re-check when player data updates
+
+  // Check cUSD allowance
+  const { data: allowance, refetch: refetchAllowance } = useReadContract({
+    address: cUsdAddress,
+    abi: erc20Abi,
+    functionName: 'allowance',
+    args: address && contractAddress ? [address, contractAddress] : undefined,
+    query: {
+      enabled: Boolean(address && contractAddress && cUsdAddress),
+    },
+  });
+
+  // Approve cUSD
+  const {
+    data: approveHash,
+    isPending: isApprovePending,
+    writeContract: approveWrite,
+  } = useWriteContract();
+
+  const { isLoading: isApproveConfirming, isSuccess: isApproveSuccess } = useWaitForTransactionReceipt({
+    hash: approveHash,
+  });
+
+  // Start game
+  const {
+    data: startGameHash,
+    isPending: isStartGamePending,
+    writeContract: startGameWrite,
+  } = useWriteContract();
+
+  const { isLoading: isStartGameConfirming, isSuccess: isStartGameSuccess } = useWaitForTransactionReceipt({
+    hash: startGameHash,
+  });
+
+  // Claim points
+  const {
+    data: claimHash,
+    isPending: isClaimPending,
+    writeContract: claimWrite,
+  } = useWriteContract();
+
+  const { isLoading: isClaimConfirming, isSuccess: isClaimSuccess } = useWaitForTransactionReceipt({
+    hash: claimHash,
+  });
+
+  // Handle approve success
+  useEffect(() => {
+    if (isApproveSuccess) {
+      toast.success('✅ Approved! Click "Start New Match" again to play', { 
+        id: 'approve',
+        duration: 5000 
+      });
+      setIsStartingGame(false);
+      
+      // Refetch allowance after a short delay
+      setTimeout(() => {
+        refetchAllowance();
+      }, 1000);
+    }
+  }, [isApproveSuccess, refetchAllowance]);
+
+  // Handle start game success
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (isStartGameSuccess && startGameHash) {
+      toast.success('Game started! 🎮', { id: 'startGame' });
+      setIsStartingGame(false);
+      
+      // Get the gameId from the transaction receipt
+      const getGameId = async () => {
+        try {
+          // Wait a bit for the transaction to be mined
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          
+          // For now, we'll navigate without gameId and add it later from contract events
+          // In production, you'd decode the transaction logs to get the gameId
+          navigate('/game?gameId=1'); // TODO: Get actual gameId from transaction logs
+          refetch();
+        } catch (error) {
+          console.error('Error getting game ID:', error);
+          navigate('/game');
+        }
+      };
+      
+      getGameId();
+    }
+  }, [isStartGameSuccess, startGameHash, refetch, navigate]);
+
+  // Handle claim success
+  useEffect(() => {
+    if (isClaimSuccess) {
+      toast.success('Rewards claimed! 💰', { id: 'claim' });
+      // Clear the completed game ID after claiming
+      localStorage.removeItem('lastCompletedGameId');
+      setLastCompletedGameId(null);
+      refetch();
+    }
+  }, [isClaimSuccess, refetch]);
+
+  // Handle claim confirming
+  useEffect(() => {
+    if (isClaimConfirming) {
+      toast.loading('Confirming claim...', { id: 'claim' });
+    }
+  }, [isClaimConfirming]);
+
+  const handleStartGame = async () => {
+    if (!contractAddress || !cUsdAddress || !address) {
+      toast.error('Configuration error. Please refresh.');
+      return;
+    }
+
+    setIsStartingGame(true);
+    const minAllowance = parseUnits('0.002', 18); // Minimum 2 games worth
+    const approvalAmount = parseUnits('1', 18); // Approve 1 cUSD (1000 games worth)
+
+    try {
+      // Check if we need approval (less than 2 games)
+      const currentAllowance = allowance || BigInt(0);
+      
+      if (currentAllowance < minAllowance) {
+        // Need approval first - approve a larger amount for multiple games
+        toast.loading('Please approve cUSD spending in your wallet...', { id: 'approve' });
+        approveWrite({
+          address: cUsdAddress,
+          abi: erc20Abi,
+          functionName: 'approve',
+          args: [contractAddress, approvalAmount], // Approve 1 cUSD for ~1000 games
+        });
+      } else {
+        // Already approved, start game directly
+        toast.loading('Starting game...', { id: 'startGame' });
+        startGameWrite({
+          address: contractAddress,
+          abi: chessFlipAbi,
+          functionName: 'startGame',
+        });
+      }
+    } catch (error) {
+      console.error('Start game error:', error);
+      toast.error('Failed to start game. Please try again.');
+      setIsStartingGame(false);
+    }
+  };
+
+  const handleClaimRewards = () => {
+    if (!contractAddress) {
+      toast.error('Configuration error. Please refresh.');
+      return;
+    }
+
+    if (!lastCompletedGameId) {
+      toast.error('No completed games to claim. Play a game first!');
+      return;
+    }
+
+    try {
+      toast.loading('Claiming rewards...', { id: 'claim' });
+      claimWrite({
+        address: contractAddress,
+        abi: chessFlipAbi,
+        functionName: 'claimPoints',
+        args: [BigInt(lastCompletedGameId)],
+      });
+    } catch (error) {
+      console.error('Claim error:', error);
+      toast.error('Failed to claim rewards. Please try again.');
+    }
+  };
 
   const getStatusLabel = () => {
     if (!isConnected) return 'Connect wallet to continue';
@@ -181,18 +398,31 @@ export const LobbyPage = () => {
                         <span className="text-primary/70">Entry Fee</span>
                         <Badge variant="brand" size="sm">0.001 cUSD</Badge>
                       </div>
+                      {allowance !== undefined && allowance >= parseUnits('0.002', 18) && (
+                        <div className="text-xs text-green-600 font-semibold">
+                          ✓ Approved for ~{Math.floor(Number(allowance) / 1e15)} games
+                        </div>
+                      )}
                       <p className="text-primary/70">
                         Pay the entry fee and match all 6 pairs to win 10 points. Lose and still earn 2 points!
                       </p>
+                      {allowance !== undefined && allowance < parseUnits('0.002', 18) && (
+                        <p className="text-xs text-amber-600 font-medium">
+                          ⚠️ First click: Approve cUSD (~1000 games). Second click: Start game
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="brand"
                       size="lg"
                       className="w-full text-lg"
-                      onClick={() => console.info('TODO: trigger startGame flow')}
+                      onClick={handleStartGame}
+                      disabled={isStartingGame || isApprovePending || isApproveConfirming || isStartGamePending || isStartGameConfirming}
                       type="button"
                     >
-                      Start New Match
+                      {(isApprovePending || isApproveConfirming) ? 'Approving cUSD...' :
+                       (isStartGamePending || isStartGameConfirming) ? 'Starting Game...' :
+                       'Start New Match'}
                     </Button>
                   </CardContent>
                 </Card>
@@ -213,20 +443,29 @@ export const LobbyPage = () => {
                         <p className="text-3xl font-bold text-brand">{unclaimedPointsFormatted}</p>
                       </div>
                       <p className="text-primary/70">
-                        {hasUnclaimedPoints 
-                          ? 'Claim your rewards now! Points are ready to be added to your total.'
-                          : 'No rewards available yet. Play matches to earn points!'}
+                        {hasUnclaimedPoints && lastCompletedGameId
+                          ? 'Your rewards are ready! Click below to claim your points.'
+                          : hasUnclaimedPoints
+                          ? 'Loading game information...'
+                          : 'No rewards available yet. Play and complete matches to earn points!'}
                       </p>
+                      {lastCompletedGameId && hasUnclaimedPoints && (
+                        <p className="text-xs text-green-600 font-semibold">
+                          ✓ Game #{lastCompletedGameId} ready to claim
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="brand"
                       size="lg"
                       className="w-full text-lg"
-                      disabled={!hasUnclaimedPoints}
-                      onClick={() => console.info('TODO: trigger claimPoints flow')}
+                      disabled={!hasUnclaimedPoints || !lastCompletedGameId || isClaimPending || isClaimConfirming}
+                      onClick={handleClaimRewards}
                       type="button"
                     >
-                      {hasUnclaimedPoints ? `Claim ${unclaimedPointsFormatted} Points` : 'No Rewards Yet'}
+                      {(isClaimPending || isClaimConfirming) ? 'Claiming...' :
+                       hasUnclaimedPoints && lastCompletedGameId ? `Claim ${unclaimedPointsFormatted} Points` : 
+                       hasUnclaimedPoints ? 'Loading...' : 'No Rewards Yet'}
                     </Button>
                   </CardContent>
                 </Card>

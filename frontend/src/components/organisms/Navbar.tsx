@@ -21,6 +21,20 @@ export const Navbar = ({ logo = 'ChessFlip', children, className, ...props }: Na
           <Link to="/" className="text-2xl font-bold text-primary hover:text-brand transition-colors">
             {logo}
           </Link>
+          <div className="hidden md:flex items-center gap-6">
+            <Link 
+              to="/lobby" 
+              className="text-sm font-semibold text-primary/70 hover:text-brand transition-colors"
+            >
+              Lobby
+            </Link>
+            <Link 
+              to="/leaderboard" 
+              className="text-sm font-semibold text-primary/70 hover:text-brand transition-colors"
+            >
+              Leaderboard
+            </Link>
+          </div>
         </div>
         <div className="flex items-center gap-4">
           {children}

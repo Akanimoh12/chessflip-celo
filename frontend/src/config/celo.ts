@@ -5,8 +5,9 @@ import {
   valoraWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
-import { celo, celoAlfajores } from "viem/chains";
+import { celo } from "viem/chains";
 import { createConfig, http } from "wagmi";
+import { defineChain } from "viem";
 
 const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID ?? "";
 
@@ -14,7 +15,37 @@ if (!projectId && import.meta.env.DEV) {
   console.warn("⚠️ WalletConnect project ID is not configured. MiniPay will not connect without it.");
 }
 
-export const celoChains = [celoAlfajores, celo] as const;
+// Define Celo Sepolia testnet
+export const celoSepolia = defineChain({
+  id: 11142220,
+  name: 'Celo Sepolia',
+  nativeCurrency: {
+    decimals: 18,
+    name: 'CELO',
+    symbol: 'CELO',
+  },
+  rpcUrls: {
+    default: {
+      http: ['https://forno.celo-sepolia.celo-testnet.org'],
+    },
+  },
+  blockExplorers: {
+    default: { 
+      name: 'CeloScan', 
+      url: 'https://celo-sepolia.blockscout.com',
+      apiUrl: 'https://api-alfajores.celoscan.io/api',
+    },
+  },
+  contracts: {
+    multicall3: {
+      address: '0xcA11bde05977b3631167028862bE2a173976CA11',
+      blockCreated: 1,
+    },
+  },
+  testnet: true,
+});
+
+export const celoChains = [celoSepolia, celo] as const;
 
 const miniPayWallet = (options: Parameters<typeof walletConnectWallet>[0]) => {
   const wallet = walletConnectWallet(options);
@@ -56,9 +87,9 @@ export const wagmiConfig = createConfig({
     [celo.id]: http(
       import.meta.env.VITE_CELO_MAINNET_RPC_URL ?? celo.rpcUrls.default.http[0]
     ),
-    [celoAlfajores.id]: http(
-      import.meta.env.VITE_CELO_ALFAJORES_RPC_URL ??
-        celoAlfajores.rpcUrls.default.http[0]
+    [celoSepolia.id]: http(
+      import.meta.env.VITE_CELO_SEPOLIA_RPC_URL ?? 
+        'https://forno.celo-sepolia.celo-testnet.org'
     ),
   },
   connectors: walletGroups,
@@ -66,8 +97,8 @@ export const wagmiConfig = createConfig({
 });
 
 export const CUSD_ADDRESSES = {
-  celo: "0x765DE816845861e75A25fCA122bb6898B8B1282a",
-  alfajores: "0x874069Fa1Eb16D44d622F2e0Ca25eeA172369bC1",
+  [celo.id]: "0x765DE816845861e75A25fCA122bb6898B8B1282a",
+  [celoSepolia.id]: "0xdE9e4C3ce781b4bA68120d6261cbad65ce0aB00b", // Updated to match deployed contract
 };
 
 export const ENTRY_FEE_CUSD = "0.001";
