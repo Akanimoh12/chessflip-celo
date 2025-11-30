@@ -6,7 +6,15 @@ ChessFlip is a fast, skill-based card matching game that runs on the **Celo bloc
 
 ---
 
-## 🚀 Feature Highlights
+## � Quick Links
+
+- **[🚀 Quick Start Guide](QUICKSTART.md)** - Get up and running in 15 minutes
+- **[📖 Deployment Guide](DEPLOYMENT_GUIDE.md)** - Complete deployment instructions
+- **[🎮 Try it Live](#)** - Coming soon!
+
+---
+
+## �🚀 Feature Highlights
 
 ### Frictionless Onboarding
 - MiniPay-ready wallet flow optimised for Opera Mini

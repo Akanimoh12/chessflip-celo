@@ -1,7 +1,15 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { LandingPage } from '@/pages/LandingPage';
+import { LobbyPage } from '@/pages/LobbyPage';
 
 function App() {
-  return <LandingPage />;
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/lobby" element={<LobbyPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
 }
 
 export default App;

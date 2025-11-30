@@ -1,4 +1,5 @@
 import { type HTMLAttributes } from 'react';
+import { Link } from 'react-router-dom';
 import { cn } from '@/utils/cn';
 
 interface NavbarProps extends HTMLAttributes<HTMLElement> {
@@ -17,9 +18,11 @@ export const Navbar = ({ logo = 'ChessFlip', children, className, ...props }: Na
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div className="flex items-center gap-8">
-          <h1 className="text-xl font-bold text-primary">{logo}</h1>
+          <Link to="/" className="text-2xl font-bold text-primary hover:text-brand transition-colors">
+            {logo}
+          </Link>
         </div>
-        <div className="flex items-center gap-4 [&_button]:px-md [&_button]:py-sm [&_button]:text-sm">
+        <div className="flex items-center gap-4">
           {children}
         </div>
       </div>

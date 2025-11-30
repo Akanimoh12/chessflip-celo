@@ -33,20 +33,14 @@ export const GameIntegrationExample = () => {
   });
 
   // Handle registration
-  const handleRegistration = async (username: string) => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  // Placeholder: call smart contract registerPlayer function
-  // const tx = await registerPlayer(username);
-    // Wait for transaction to complete...
-    
+  const handleRegistration = async () => {
+    // Registration completed via modal - just update local state
     setState((prev) => ({
       ...prev,
       isRegistered: true,
-      username,
+      username: 'NewPlayer', // Username comes from contract now
       totalPoints: 0,
       showRegistrationModal: false,
-      isPlayingGame: true,
-      currentGameId: `game_${Date.now()}`, // Generate game ID from contract
     }));
   };
 

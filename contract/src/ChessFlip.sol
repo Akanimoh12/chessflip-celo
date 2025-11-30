@@ -6,12 +6,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-/**
- * @title ChessFlip
- * @notice Smart contract for the ChessFlip on-chain memory game on Celo.
- * Players pay an entry fee in cUSD, play a memory matching game off-chain,
- * and submit the outcome to earn points that are tracked on-chain.
- */
+
 contract ChessFlip is Ownable, Pausable, ReentrancyGuard {
     struct Player {
         string username;
